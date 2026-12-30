@@ -11,12 +11,16 @@ import SubmitButton from '../SubmitButton';
 type SidebarProps = {
   fullName: string;
   role: string;
+  position: string | null;
+  departments: string[];
   branchName?: string;
 };
 
 export default function Sidebar({
   fullName,
   role,
+  position,
+  departments,
   branchName,
 }: SidebarProps) {
   const pathname = usePathname();
@@ -183,7 +187,7 @@ export default function Sidebar({
         </div>
         <div className="user">
           <strong>{fullName}</strong>
-          <span>{displayRole}{branchName ? ` · ${branchName}` : ''}</span>
+          <span>{position || displayRole}{departments.length ? ` · ${departments.join(', ')}` : ''}{branchName ? ` · ${branchName}` : ''}</span>
           <form action={logout}><SubmitButton className="sidebar-signout btn secondary small" pendingText="Signing out…">Sign out</SubmitButton></form>
         </div>
       </nav>

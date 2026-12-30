@@ -28,6 +28,7 @@ export default function CustomerForm({ customer, error }: { customer?: any; erro
         <div><label>Company or organization</label><input name="organization" defaultValue={c.organization || ''} /></div>
         <div><label>Contact number</label><input name="contact_number" defaultValue={c.contact_number || ''} /></div>
         <div><label>Email address</label><input name="email" type="email" defaultValue={c.email || ''} /></div>
+        <div><label>Facebook account</label><input name="facebook_account" defaultValue={c.facebook_account || ''} placeholder="Name or profile link" maxLength={255} /></div>
         <div>
           <label>Customer category</label>
           <select name="category" value={categoryChoice} onChange={(event) => setCategoryChoice(event.currentTarget.value)}>

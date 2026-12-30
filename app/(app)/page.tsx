@@ -40,15 +40,6 @@ const DASHBOARD_PERIODS = [
 ] as const;
 type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number][0];
 
-const ROLE_WELCOME_LABELS: Record<string, string> = {
-  owner: 'Admin',
-  manager: 'Manager',
-  cashier: 'Cashier',
-  designer: 'Designer',
-  production: 'Production',
-  inventory: 'Inventory',
-};
-
 function dashboardPeriodRange(period: DashboardPeriod, today: string): [string, string] {
   const month = Number(today.slice(5, 7));
   switch (period) {
@@ -105,7 +96,7 @@ function dashboardBuckets(from: string, to: string) {
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; period?: string; error?: string }> }) {
   const search = await searchParams;
   const profile = await getProfile();
-  const welcomeRole = ROLE_WELCOME_LABELS[profile.role] || 'Staff';
+  const welcomeName = profile.full_name.trim().split(/\s+/)[0] || 'Staff';
   // Financial dashboard figures are owner-only. Other staff see operational counts only.
   const sells = profile.role === 'owner';
   const canManage = MANAGER_ROLES.includes(profile.role);
@@ -323,7 +314,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="dashboard-heading">
         <div>
           <h1 className="dashboard-welcome">
-            Welcome, <span className="dashboard-welcome-accent">{welcomeRole}</span>
+            Welcome, <span className="dashboard-welcome-accent">{welcomeName}</span>
           </h1>
         </div>
         {sells && <span className="dashboard-range">{DASHBOARD_PERIODS.find(([key]) => key === period)?.[1]} · {dateFmt(from)} – {dateFmt(to)}</span>}

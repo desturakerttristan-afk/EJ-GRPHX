@@ -28,6 +28,8 @@ export async function createJobOrder(_previousState: CreateJobOrderState, fd: Fo
   const { data: customer, error: customerError } = await supabase.from('customers').select('id').eq('customer_no', customerNo).maybeSingle();
   if (customerError) return { error: `Could not verify the customer: ${customerError.message}` };
   if (!customer) return { error: 'Pick an existing customer from the list. Add the customer first if they are new.' };
+  const organizationName = str(fd.get('organization_name'));
+  if (organizationName.length > 200) return { error: 'Team/Organization name must be 200 characters or fewer.' };
 
   const lineCount = Number(str(fd.get('product_line_count')));
   if (!Number.isSafeInteger(lineCount) || lineCount < 0 || lineCount > MAX_LINES) {
@@ -110,6 +112,7 @@ export async function createJobOrder(_previousState: CreateJobOrderState, fd: Fo
     .insert({
       customer_id: customer!.id,
       order_date: str(fd.get('order_date')) || undefined,
+      organization_name: organizationName || null,
       discount,
       deadline: str(fd.get('deadline')) || null,
       assigned_staff: staff,
@@ -165,11 +168,13 @@ export async function editJobOrder(fd: FormData) {
   if (!SELL_ROLES.includes(profile.role)) fail(`/job-orders/${id}`, 'Only admins, managers, or cashiers can edit Job Orders.');
   const orderDate = str(fd.get('order_date'));
   const deadlineValue = str(fd.get('deadline'));
+  const organizationName = str(fd.get('organization_name'));
   const discountValue = str(fd.get('discount'));
   const discount = discountValue ? Number(discountValue) : 0;
 
   if (!isYmd(orderDate)) fail(back, 'Choose a valid order date.');
   if (deadlineValue && !isYmd(deadlineValue)) fail(back, 'Choose a valid production deadline.');
+  if (organizationName && organizationName.length > 200) fail(back, 'Team/Organization name must be 200 characters or fewer.');
   if (!Number.isFinite(discount) || discount < 0) fail(back, 'Discount must be a nonnegative amount.');
 
   const lines: {
@@ -256,6 +261,12 @@ export async function editJobOrder(fd: FormData) {
     p_items: lines,
   });
   if (error || !customerId) fail(back, error?.message || 'Could not update the Job Order.');
+
+  const { error: organizationError } = await supabase
+    .from('job_orders')
+    .update({ organization_name: organizationName || null })
+    .eq('id', id);
+  if (organizationError) fail(back, `Job Order was updated, but the Team/Organization name could not be saved: ${organizationError.message}`);
 
   revalidatePath('/customers');
   revalidatePath(`/customers/${customerId}`);

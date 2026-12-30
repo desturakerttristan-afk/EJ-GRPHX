@@ -3,8 +3,8 @@ import Image from 'next/image';
 import { notFound } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getProfile, PRODUCTION_ROLES, MANAGER_ROLES } from '@/lib/auth';
-import { peso, dateFmt, dateTimeFmt, WORK_STAGES, PRODUCTION_STATUSES, displayStaffAssignment, isDelayed, todayPH, SELL_ROLES, nextProductionStage, canApproveProductionStage, productionStageApproverLabel } from '@/lib/format';
-import { moveStageForm, setProductionStatus, recordDelivery } from '../actions';
+import { peso, dateFmt, dateTimeFmt, WORK_STAGES, PRODUCTION_WORK_STAGES, displayStaffAssignment, isDelayed, todayPH, SELL_ROLES, nextProductionStage, canApproveProductionStage, productionStageApproverLabel } from '@/lib/format';
+import { moveStageForm, recordDelivery } from '../actions';
 import SubmitButton from '@/app/SubmitButton';
 import WorkLogForm from './WorkLogForm';
 import { formatItemDescription } from '@/lib/item-breakdown';
@@ -100,7 +100,7 @@ export default async function ProductionJob({
   const nextStage = nextProductionStage(jo.stage);
   const canApproveStage = canApproveProductionStage(profile.role, jo.stage);
   const downpaymentPending = jo.stage === 'Pending' && ['Pending', 'Awaiting Downpayment'].includes(jo.status);
-  const requiresWorkEntry = WORK_STAGES.includes(jo.stage);
+  const requiresWorkEntry = PRODUCTION_WORK_STAGES.includes(jo.stage);
   const hasApproverWorkEntry = (logs || []).some((log: any) =>
     log.stage === jo.stage
     && log.worked_by === profile.id
@@ -204,12 +204,12 @@ export default async function ProductionJob({
 
       {canWork && <div className="card" id="work-entries">
         <h2>Work entries</h2>
-        <p className="muted">Before approving a work stage, add a completed/rejected quantity or minutes for that stage using your account.</p>
-        <WorkLogForm
-          id={id}
-          stages={WORK_STAGES}
-          defaultStage={WORK_STAGES.includes(jo.stage) ? jo.stage : 'Design'}
-        />
+        {PRODUCTION_WORK_STAGES.includes(jo.stage) ? (
+          <>
+            <p className="muted">Enter completed or rejected quantity, or time spent, before approving this stage.</p>
+            <WorkLogForm id={id} defaultStage={jo.stage} />
+          </>
+        ) : <p className="muted">Work entries can be added while the Job Order is in a production work stage.</p>}
 
         {summary.length > 0 && (
           <table>
@@ -262,26 +262,6 @@ export default async function ProductionJob({
           <p className="note" role="status">Admin or manager records the delivery or release from this Job Order.</p>
         )}
       </div>
-
-      {canWork && (
-        <div className="card">
-          <h2>Production status</h2>
-          {closed ? (
-            <p className="note" role="status">This job order is {jo.status.toLowerCase()}. Status updates are disabled.</p>
-          ) : (
-            <form action={setProductionStatus} className="production-control">
-              <input type="hidden" name="id" value={id} />
-              <div>
-                <label htmlFor="production-status">Status</label>
-                <select id="production-status" name="status" defaultValue={PRODUCTION_STATUSES.includes(jo.status) ? jo.status : 'In Production'}>
-                  {PRODUCTION_STATUSES.map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </div>
-              <SubmitButton className="btn secondary" pendingText="Updating…">Update status</SubmitButton>
-            </form>
-          )}
-        </div>
-      )}
 
       {canRecordDelivery && ['Ready for Pickup', 'Partially Delivered'].includes(jo.status) && remainingItems.length > 0 && (
         <div className="card">

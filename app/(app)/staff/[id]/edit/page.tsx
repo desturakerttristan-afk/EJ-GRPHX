@@ -5,8 +5,8 @@ import { createClient } from '@/lib/supabase/server';
 import { getProfile } from '@/lib/auth';
 import { updateStaffAccount } from '../../../settings/actions';
 import SubmitButton from '@/app/SubmitButton';
-
-const STAFF_ROLES = ['owner', 'manager', 'cashier', 'designer', 'production', 'inventory'] as const;
+import { STAFF_DEPARTMENTS } from '@/lib/format';
+import DepartmentDropdown from '../../DepartmentDropdown';
 
 export default async function EditStaffAccount({
   params,
@@ -29,7 +29,7 @@ export default async function EditStaffAccount({
 
   const supabase = await createClient();
   const [{ data: staff, error: staffError }, { data: branches, error: branchesError }, { data: authResult, error: authError }] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, role, branch_id').eq('id', id).maybeSingle(),
+    supabase.from('profiles').select('id, full_name, role, position, departments, branch_id').eq('id', id).maybeSingle(),
     supabase.from('branches').select('id, name').order('name'),
     createAdminClient().auth.admin.getUserById(id),
   ]);
@@ -53,14 +53,12 @@ export default async function EditStaffAccount({
             <div><label>Full name</label><input name="full_name" maxLength={100} defaultValue={staff.full_name} required /></div>
             <div><label>Login email</label><input name="email" type="email" autoComplete="username" defaultValue={authResult.user.email || ''} required /></div>
             <div>
-              <label>Role</label>
-              <select name="role" defaultValue={staff.role} required>
-                {STAFF_ROLES.map((role) => (
-                  <option key={role} value={role}>
-                    {role === 'owner' ? 'Admin' : role.charAt(0).toUpperCase() + role.slice(1)}
-                  </option>
-                ))}
-              </select>
+              <label>Position</label>
+              <input name="position" maxLength={100} defaultValue={staff.position || ''} required />
+            </div>
+            <div>
+              <label>Department</label>
+              <DepartmentDropdown options={STAFF_DEPARTMENTS} defaultValue={staff.departments || []} />
             </div>
             <div>
               <label>Branch</label>

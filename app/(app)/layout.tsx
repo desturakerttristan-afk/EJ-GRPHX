@@ -25,6 +25,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <Sidebar
         fullName={profile.full_name}
         role={profile.role}
+        position={profile.position}
+        departments={profile.departments}
         branchName={profile.branches?.[0]?.name}
       />
       <main>{children}</main>

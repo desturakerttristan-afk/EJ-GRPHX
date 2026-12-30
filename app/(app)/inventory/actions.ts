@@ -27,6 +27,7 @@ const whole = (v: FormDataEntryValue | null) => {
 function refresh(id?: string) {
   revalidatePath('/inventory');
   revalidatePath('/');
+  revalidatePath('/production');
   if (id) revalidatePath(`/inventory/${id}`);
 }
 
@@ -210,6 +211,7 @@ export async function issueMaterialToJob(
     if (error) return { error: timeout.aborted ? timeoutMessage : error.message };
     revalidatePath('/inventory');
     revalidatePath('/');
+    revalidatePath('/production');
     return { success: 'Material issued to this Job Order and stock updated.' };
   } catch (error) {
     if (timeout.aborted) return { error: timeoutMessage };

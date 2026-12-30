@@ -9,11 +9,9 @@ type WorkLogState = { error?: string; success?: boolean };
 
 export default function WorkLogForm({
   id,
-  stages,
   defaultStage,
 }: {
   id: string;
-  stages: string[];
   defaultStage: string;
 }) {
   const [state, formAction, pending] = useActionState(addWorkLog, {});
@@ -32,12 +30,11 @@ export default function WorkLogForm({
       {state.error && <div className="error" role="alert">{state.error}</div>}
       <form action={formAction} ref={formRef}>
         <input type="hidden" name="id" value={id} />
-        <div className="form-grid">
+        <input type="hidden" name="stage" value={defaultStage} />
+        <div className="form-grid work-log-grid">
           <div>
             <label>Stage worked</label>
-            <select name="stage" defaultValue={defaultStage}>
-              {stages.map((stage) => <option key={stage}>{stage}</option>)}
-            </select>
+            <span className="badge work-stage-indicator">{defaultStage}</span>
           </div>
           <div><label>Completed quantity</label><input name="completed_qty" type="number" min="0" step="1" placeholder="0" /></div>
           <div><label>Rejected quantity</label><input name="rejected_qty" type="number" min="0" step="1" placeholder="0" /></div>

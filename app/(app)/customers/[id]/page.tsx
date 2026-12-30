@@ -60,6 +60,7 @@ export default async function CustomerProfile({ params }: { params: Promise<{ id
             <tr><th>Category</th><td>{c.category}</td></tr>
             <tr><th>Contact</th><td>{c.contact_number || '—'}</td></tr>
             <tr><th>Email</th><td>{c.email || '—'}</td></tr>
+            <tr><th>Facebook account</th><td>{c.facebook_account || '—'}</td></tr>
             <tr><th>Address</th><td>{c.address || '—'}</td></tr>
             <tr><th>Registered</th><td>{dateFmt(c.registration_date)}</td></tr>
             <tr><th>Notes</th><td>{c.notes || '—'}</td></tr>

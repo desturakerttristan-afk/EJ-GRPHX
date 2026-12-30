@@ -5,8 +5,11 @@ import { peso, EXPENSE_CATEGORIES, MAX_PRODUCT_CATEGORIES, PRODUCT_CATEGORY_MAX_
 import {
   saveExpenseRule,
   addBranch,
+  updateBranch,
   addProductionMaterial,
   saveProductionMaterialPrice,
+  editProductionMaterial,
+  deleteProductionMaterial,
   addProductCategory,
   renameProductCategory,
   setProductCategoryActive,
@@ -36,14 +39,14 @@ export default async function Settings({ searchParams }: { searchParams: Promise
   const supabase = await createClient();
   const [
     { data: rule },
-    { data: branches },
+    { data: branches, error: branchesError },
     { data: materials, error: materialsError },
     { data: recipes, error: recipesError },
     { data: productCategories, error: productCategoriesError },
     { data: activeProductCategories, error: activeProductCategoriesError },
   ] = await Promise.all([
     logSlowSettingsQuery('expense rule query', supabase.from('expense_rules').select('sensitive_amount, sensitive_categories').maybeSingle()),
-    logSlowSettingsQuery('branches query', supabase.from('branches').select('id, name, address, contact').order('name')),
+    logSlowSettingsQuery('branches query', supabase.from('branches').select('id, name, address, contact, business_name, receipt_heading, receipt_logo_url').order('name')),
     logSlowSettingsQuery('materials query', supabase.from('inventory_items').select('id, name, unit, unit_cost').eq('active', true).order('name').limit(500)),
     logSlowSettingsQuery('recipes query', supabase
       .from('production_cost_recipes')
@@ -65,6 +68,24 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       .order('name')
       .limit(MAX_PRODUCT_CATEGORIES)),
   ]);
+  let visibleBranches = branches;
+  let branchBrandingAvailable = !branchesError;
+  if (branchesError) {
+    // Keep existing branches visible if the receipt-branding migration has not
+    // been applied to this database yet.
+    const { data: legacyBranches, error: legacyBranchesError } = await supabase
+      .from('branches')
+      .select('id, name, address, contact')
+      .order('name');
+    if (legacyBranchesError) throw new Error(`Could not load branches: ${legacyBranchesError.message}`);
+    visibleBranches = legacyBranches.map((branch) => ({
+      ...branch,
+      business_name: null,
+      receipt_heading: null,
+      receipt_logo_url: null,
+    }));
+    branchBrandingAvailable = false;
+  }
   if (materialsError) throw new Error(`Could not load inventory material prices: ${materialsError.message}`);
   if (recipesError) throw new Error(`Could not load production recipes. Confirm supabase/phase23.sql has been applied: ${recipesError.message}`);
   if (productCategoriesError) {
@@ -131,7 +152,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
         </form>
         <div className="settings-table-wrap">
           <table className="settings-cost-table">
-            <thead><tr><th>Material</th><th>Unit</th><th>Current price (PHP)</th></tr></thead>
+            <thead><tr><th>Material</th><th>Unit</th><th>Current price (PHP)</th><th>Actions</th></tr></thead>
             <tbody>
               {(materials || []).map((item) => (
                 <tr key={item.id}>
@@ -154,9 +175,26 @@ export default async function Settings({ searchParams }: { searchParams: Promise
                       <SubmitButton className="btn small secondary" pendingText="Saving…">Save price</SubmitButton>
                     </form>
                   </td>
+                  <td>
+                    <div className="settings-material-actions">
+                      <details className="settings-material-edit">
+                        <summary className="btn small secondary">Edit</summary>
+                        <form action={editProductionMaterial} className="settings-material-edit-form">
+                          <input type="hidden" name="id" value={item.id} />
+                          <label>Name<input name="name" defaultValue={item.name} maxLength={100} required /></label>
+                          <label>Unit<input name="unit" defaultValue={item.unit} maxLength={30} required /></label>
+                          <SubmitButton className="btn small secondary" pendingText="Saving…">Save changes</SubmitButton>
+                        </form>
+                      </details>
+                      <form action={deleteProductionMaterial}>
+                        <input type="hidden" name="id" value={item.id} />
+                        <SubmitButton className="btn small danger" pendingText="Deleting…">Delete</SubmitButton>
+                      </form>
+                    </div>
+                  </td>
                 </tr>
               ))}
-              {!materials?.length && <tr><td colSpan={3} className="muted settings-empty-cell">No active production materials yet.</td></tr>}
+              {!materials?.length && <tr><td colSpan={4} className="muted settings-empty-cell">No active production materials yet.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -308,9 +346,41 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <table>
             <thead><tr><th>Name</th><th>Address / contact</th></tr></thead>
             <tbody>
-              {(branches || []).map((b: any) => <tr key={b.id}><td>{b.name}</td><td>{[b.address, b.contact].filter(Boolean).join(' · ') || '—'}</td></tr>)}
+              {(visibleBranches || []).map((b: any) => <tr key={b.id}><td>{b.name}</td><td>{[b.address, b.contact].filter(Boolean).join(' · ') || '—'}</td></tr>)}
             </tbody>
           </table>
+          <h3 className="branch-receipt-heading">Business / branch receipt details</h3>
+          <p className="muted">These details appear on receipts for payments from the selected branch.</p>
+          {!branchBrandingAvailable ? (
+            <div className="note">Existing branches are still available. Run <code>supabase/phase40.sql</code> in the Supabase SQL Editor to enable receipt heading and logo settings.</div>
+          ) : <div className="branch-receipt-list">
+            {(visibleBranches || []).map((branch: any) => (
+              <details className="branch-receipt-settings" key={branch.id}>
+                <summary>{branch.name}</summary>
+                <form action={updateBranch} encType="multipart/form-data">
+                  <input type="hidden" name="branch_id" value={branch.id} />
+                  <div className="form-grid">
+                    <div><label>Branch name</label><input name="name" defaultValue={branch.name} maxLength={120} required /></div>
+                    <div><label>Business name on receipt</label><input name="business_name" defaultValue={branch.business_name || ''} maxLength={160} placeholder="EJ GRPHX Digital Printing Services" /></div>
+                    <div><label>Receipt heading</label><input name="receipt_heading" defaultValue={branch.receipt_heading || 'OFFICIAL PAYMENT RECEIPT'} maxLength={100} required /></div>
+                    <div><label>Address</label><input name="address" defaultValue={branch.address || ''} maxLength={250} /></div>
+                    <div><label>Contact details</label><input name="contact" defaultValue={branch.contact || ''} maxLength={80} /></div>
+                    <div>
+                      <label>Replace receipt logo (JPG, PNG, WebP; max 5 MB)</label>
+                      <input name="receipt_logo" type="file" accept="image/jpeg,image/png,image/webp" />
+                    </div>
+                    {branch.receipt_logo_url && (
+                      <div className="branch-receipt-current-logo">
+                        <label>Current receipt logo</label>
+                        <img src={branch.receipt_logo_url} alt={`${branch.name} receipt logo`} />
+                      </div>
+                    )}
+                  </div>
+                  <p><SubmitButton className="btn secondary" pendingText="Saving branch details…">Save branch details</SubmitButton></p>
+                </form>
+              </details>
+            ))}
+          </div>}
           <form action={addBranch} style={{ marginTop: 12 }}>
             <div className="form-grid">
               <div><label>New branch name</label><input name="name" required /></div>

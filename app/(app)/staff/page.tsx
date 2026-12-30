@@ -6,6 +6,8 @@ import { getProfile } from '@/lib/auth';
 import { createStaffAccount } from '../settings/actions';
 import SubmitButton from '../../SubmitButton';
 import StaffAccountStatusAction from './StaffAccountStatusAction';
+import DepartmentDropdown from './DepartmentDropdown';
+import { STAFF_DEPARTMENTS } from '@/lib/format';
 
 export default async function StaffPage({
   searchParams,
@@ -17,7 +19,7 @@ export default async function StaffPage({
 
   const supabase = await createClient();
   const [{ data: staff, error: staffError }, { data: branches, error: branchesError }] = await Promise.all([
-    supabase.from('profiles').select('id, full_name, role, branch_id, branches(name)').order('full_name'),
+    supabase.from('profiles').select('id, full_name, position, departments, branch_id, branches(name)').order('full_name'),
     supabase.from('branches').select('id, name').order('name'),
   ]);
   if (staffError) throw new Error(`Could not load staff accounts: ${staffError.message}`);
@@ -52,7 +54,7 @@ export default async function StaffPage({
         <h2>Staff accounts</h2>
         <div className="staff-table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Login email</th><th>Role</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Name</th><th>Login email</th><th>Position</th><th>Department</th><th>Branch</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
               {(staff || []).map((person) => {
                 const account = authUsers.get(person.id);
@@ -61,7 +63,8 @@ export default async function StaffPage({
                   <tr key={person.id}>
                     <td>{person.full_name}</td>
                     <td>{account?.email || '—'}</td>
-                    <td>{person.role}</td>
+                    <td>{person.position || '—'}</td>
+                    <td>{person.departments?.join(', ') || '—'}</td>
                     <td>{branch?.name || '—'}</td>
                     <td>
                       {account
@@ -79,7 +82,7 @@ export default async function StaffPage({
                   </tr>
                 );
               })}
-              {!staff?.length && <tr><td colSpan={6} className="muted">No staff accounts found.</td></tr>}
+              {!staff?.length && <tr><td colSpan={7} className="muted">No staff accounts found.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -105,16 +108,12 @@ export default async function StaffPage({
                 <input name="password_confirmation" type="password" minLength={8} maxLength={72} autoComplete="new-password" required disabled={!staffAccountsConfigured} />
               </div>
               <div>
-                <label>Role</label>
-                <select name="role" required defaultValue="cashier" disabled={!staffAccountsConfigured}>
-                  <option value="owner">Admin (assigned branch)</option>
-                  <option value="manager">Manager</option>
-                  <option value="cashier">Cashier</option>
-                  <option value="designer">Designer</option>
-                  <option value="production">Production</option>
-                  <option value="inventory">Inventory</option>
-                </select>
-                <span className="muted" style={{ fontSize: 12 }}>Admin transaction data is limited to the selected branch.</span>
+                <label>Position</label>
+                <input name="position" maxLength={100} placeholder="Enter position" required disabled={!staffAccountsConfigured} />
+              </div>
+              <div>
+                <label>Department</label>
+                <DepartmentDropdown options={STAFF_DEPARTMENTS} disabled={!staffAccountsConfigured} />
               </div>
               <div>
                 <label>Branch</label>

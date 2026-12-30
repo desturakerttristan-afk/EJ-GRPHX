@@ -13,13 +13,13 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
   const profile = await getProfile();
   if (!SELL_ROLES.includes(profile.role)) redirect('/');
   const canRecord = profile.role === 'cashier';
-  const canApprove = profile.role === 'owner';
+  const canApprove = MANAGER_ROLES.includes(profile.role);
   const canCorrect = MANAGER_ROLES.includes(profile.role);
 
   const supabase = await createClient();
   let q = supabase
     .from('expenses')
-    .select('id, expense_no, expense_date, category, description, amount, method, reference, payee, last_edit_reason, is_sensitive, status, reject_reason, sub:profiles!expenses_submitted_by_fkey(full_name), app:profiles!expenses_approved_by_fkey(full_name)')
+    .select('id, expense_no, expense_date, category, description, amount, method, reference, payee, last_edit_reason, is_sensitive, status, reject_reason, submitted_by, sub:profiles!expenses_submitted_by_fkey(full_name), app:profiles!expenses_approved_by_fkey(full_name)')
     .order('created_at', { ascending: false })
     .limit(200);
   if (f === 'pending') q = q.eq('status', 'Pending Approval');
@@ -106,7 +106,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                     <div className="expense-actions">
                     <div className="expense-action-buttons">
                     {canCorrect && r.status !== 'Voided' && <Link className="btn small secondary" href={`/expenses/${r.id}/edit`}>Edit</Link>}
-                    {canApprove && r.status === 'Pending Approval' && (
+                    {canApprove && r.status === 'Pending Approval' && (profile.role === 'owner' || r.submitted_by !== profile.id) && (
                       <form action={approveExpense}>
                         <input type="hidden" name="id" value={r.id} />
                         <SubmitButton className="btn small" pendingText="Approving…">Approve</SubmitButton>
@@ -120,7 +120,7 @@ export default async function Expenses({ searchParams }: { searchParams: Promise
                         <SubmitButton className="btn small danger" pendingText="Voiding…">Void</SubmitButton>
                       </form>
                     )}
-                    {canApprove && r.status === 'Pending Approval' && (
+                    {canApprove && r.status === 'Pending Approval' && (profile.role === 'owner' || r.submitted_by !== profile.id) && (
                       <form action={rejectExpense} className="expense-reason-action">
                         <input type="hidden" name="id" value={r.id} />
                         <input name="reason" placeholder="Reason to reject" aria-label={`Reason to reject ${r.expense_no}`} required />

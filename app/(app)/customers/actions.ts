@@ -26,6 +26,7 @@ export async function saveCustomer(fd: FormData) {
     organization: text(fd, 'organization'),
     contact_number: text(fd, 'contact_number'),
     email: text(fd, 'email'),
+    facebook_account: text(fd, 'facebook_account'),
     address: text(fd, 'address'),
     category,
     notes: text(fd, 'notes'),

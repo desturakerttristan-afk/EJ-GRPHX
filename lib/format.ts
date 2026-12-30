@@ -47,7 +47,7 @@ export const STAGES = [
 ];
 const STAGE_APPROVER_ROLES: Record<string, string> = {
   Pending: 'cashier',
-  Design: 'designer',
+  Design: 'owner',
   'Manager Approval': 'manager',
   Completed: 'manager',
   'Delivery / Release': 'manager',
@@ -64,12 +64,14 @@ export const canApproveProductionStage = (role: string, stage: string) =>
 export const productionStageApproverLabel = (stage: string) => {
   if (stage === 'Manager Approval') return 'manager';
   const role = productionStageApproverRole(stage);
+  if (role === 'owner') return 'admin';
   if (role === 'designer') return 'designer / artist';
   if (role === 'manager') return 'admin / manager';
   if (role === 'production') return 'production staff';
   return 'cashier';
 };
 export const WORK_STAGES = STAGES.filter((stage) => !['Pending', 'Manager Approval', 'Completed'].includes(stage));
+export const PRODUCTION_WORK_STAGES = WORK_STAGES.filter((stage) => stage !== 'Delivery / Release');
 
 export const displayStaffAssignment = (name: string) => name === 'Owner' ? 'Admin' : name;
 
@@ -112,9 +114,6 @@ export function isAssignedToProductionStage(
     || (!!fullName && assignee.toLowerCase() === fullName.trim().toLowerCase());
 }
 
-// Statuses production staff may set (the database enforces the same list).
-export const PRODUCTION_STATUSES = ['Design Preparation', 'For Approval', 'Approved', 'In Production', 'Quality Control', 'Ready for Pickup'];
-
 // Jobs past their deadline that have not yet reached the customer-ready stage.
 const DONE = ['Ready for Pickup', 'Partially Delivered', 'Completed', 'Cancelled'];
 export const todayPH = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
@@ -131,6 +130,29 @@ export const CASH_IN_SOURCES = ['Owner Capital', 'Walk-in Sale (no Job Order)', 
 export const STOCK_KINDS = ['Stock In', 'Stock Out', 'Adjustment'];
 export const SELL_ROLES = ['owner', 'manager', 'cashier'];
 export const STOCK_ROLES = ['owner', 'manager', 'inventory'];
+
+export const STAFF_DEPARTMENTS = [
+  'Admin Department',
+  'Sales & Customer Service',
+  'Finance & Accounting Department',
+  'Graphic Design Department',
+  'Cutting Department',
+  'Sewing & Production Department',
+  'Quality Control (QC) Department',
+  'Packaging and Delivery Department',
+] as const;
+
+export type StaffDepartment = typeof STAFF_DEPARTMENTS[number];
+
+export function roleForDepartments(departments: readonly string[]) {
+  if (departments.includes('Admin Department')) return 'owner';
+  if (departments.includes('Sales & Customer Service') || departments.includes('Finance & Accounting Department')) return 'cashier';
+  if (departments.includes('Graphic Design Department')) return 'designer';
+  if (departments.some((department) => [
+    'Cutting Department', 'Sewing & Production Department', 'Quality Control (QC) Department', 'Packaging and Delivery Department',
+  ].includes(department))) return 'production';
+  return null;
+}
 
 export const addDays = (ymd: string, n: number) =>
   new Date(new Date(`${ymd}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);

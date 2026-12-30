@@ -24,13 +24,13 @@ export default async function EditJobOrder({
   const supabase = await createClient();
   const { data: order, error: orderError } = await supabase
     .from('job_orders')
-    .select('id, jo_number, customer_id, order_date, deadline, discount, amount_paid, balance, status, assigned_staff, production_notes, customers(name)')
+    .select('id, jo_number, customer_id, order_date, deadline, organization_name, discount, amount_paid, balance, status, assigned_staff, production_notes, customers(name)')
     .eq('id', id)
     .maybeSingle();
   if (orderError) throw new Error(`Could not load Job Order: ${orderError.message}`);
   if (!order) notFound();
 
-  const [itemsResult, attachmentsResult, productCategoriesResult] = await Promise.all([
+  const [itemsResult, attachmentsResult, productCategoriesResult, staffResult] = await Promise.all([
     supabase.from('job_order_items')
       .select('id, product_category, description, quantity, unit_price, job_order_delivery_items(quantity)')
       .eq('job_order_id', id)
@@ -45,12 +45,17 @@ export default async function EditJobOrder({
       .eq('active', true)
       .order('name')
       .limit(MAX_PRODUCT_CATEGORIES),
+    supabase.from('profiles')
+      .select('id, full_name')
+      .eq('branch_id', profile.branch_id)
+      .order('full_name'),
   ]);
   if (itemsResult.error) throw new Error(`Could not load Job Order items: ${itemsResult.error.message}`);
   if (attachmentsResult.error) throw new Error(`Could not load Job Order design files: ${attachmentsResult.error.message}`);
   if (productCategoriesResult.error) {
     throw new Error(`Could not load product categories. Confirm supabase/phase26.sql has been applied: ${productCategoriesResult.error.message}`);
   }
+  if (staffResult.error) throw new Error(`Could not load staff accounts: ${staffResult.error.message}`);
 
   const customerName = (order.customers as { name?: string } | null)?.name || 'Customer';
   const staff = (order.assigned_staff || {}) as Record<string, string>;
@@ -78,9 +83,10 @@ export default async function EditJobOrder({
         <div className="card">
           <h2>Customer and dates</h2>
           <p className="muted">{customerName} · Payments and delivery history stay recorded.</p>
-          <div className="form-grid">
+          <div className="form-grid customer-dates-grid">
             <div><label>Order date</label><input name="order_date" type="date" defaultValue={order.order_date} required /></div>
             <div><label>Production deadline</label><input name="deadline" type="date" defaultValue={order.deadline || ''} /></div>
+            <div><label>Team/Organization name</label><input name="organization_name" maxLength={200} defaultValue={order.organization_name || ''} /></div>
           </div>
         </div>
 
@@ -132,7 +138,7 @@ export default async function EditJobOrder({
         <div className="card">
           <h2>Production</h2>
           <div className="form-grid">
-            <StaffAssignmentFields assignedStaff={staff} />
+            <StaffAssignmentFields assignedStaff={staff} staffOptions={staffResult.data || []} />
             <div className="span-all">
               <label>Production notes</label>
               <textarea name="production_notes" defaultValue={order.production_notes || ''} />

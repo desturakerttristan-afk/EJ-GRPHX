@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { raceTimeout } from '@/lib/supabase/action-timeout';
 import { getProfile, MANAGER_ROLES } from '@/lib/auth';
-import { fail, isYmd, STAGES, todayPH, WORK_STAGES, PRODUCTION_STATUSES } from '@/lib/format';
+import { fail, isYmd, STAGES, todayPH, PRODUCTION_WORK_STAGES } from '@/lib/format';
 
 const str = (v: FormDataEntryValue | null) => String(v ?? '').trim();
 const num = (v: FormDataEntryValue | null) => {
@@ -41,7 +41,7 @@ export async function moveStage(jobOrderId: string, stage: string): Promise<{ er
   try {
     const supabase = await raceTimeout(createClient(), timeout);
     const { error } = await raceTimeout(
-      supabase.rpc('set_stage', { jo: jobOrderId, new_stage: stage }).abortSignal(timeout),
+      supabase.rpc('set_stage_allow_shortage', { jo: jobOrderId, new_stage: stage }).abortSignal(timeout),
       timeout,
     );
     if (error) {
@@ -75,38 +75,6 @@ export async function moveStageForm(fd: FormData) {
   redirect(`/production/${id}?ok=${encodeURIComponent('Stage updated.')}`);
 }
 
-export async function setProductionStatus(fd: FormData) {
-  const id = str(fd.get('id'));
-  const status = str(fd.get('status'));
-  if (!PRODUCTION_STATUSES.includes(status)) fail(`/production/${id}`, 'Choose a valid status.');
-  const timeout = AbortSignal.timeout(PRODUCTION_ACTION_TIMEOUT_MS);
-  let errorMessage: string | undefined;
-  try {
-    const supabase = await raceTimeout(createClient(), timeout);
-    const { error } = await raceTimeout(
-      supabase.rpc('set_job_status', { jo: id, new_status: status }).abortSignal(timeout),
-      timeout,
-    );
-    if (error) {
-      errorMessage = requestError(
-        error,
-        timeout,
-        'Status update timed out. Check the current job status before trying again; it may already have been updated.',
-        'Could not update the job status.',
-      );
-    }
-  } catch (error) {
-    errorMessage = requestError(
-      error,
-      timeout,
-      'Status update timed out. Check the current job status before trying again; it may already have been updated.',
-      'Could not update the job status.',
-    );
-  }
-  if (errorMessage) fail(`/production/${id}`, errorMessage);
-  redirect(`/production/${id}?ok=${encodeURIComponent('Status updated.')}`);
-}
-
 type WorkLogActionState = { error?: string; success?: boolean };
 
 export async function addWorkLog(_prevState: WorkLogActionState, fd: FormData): Promise<WorkLogActionState> {
@@ -116,13 +84,23 @@ export async function addWorkLog(_prevState: WorkLogActionState, fd: FormData): 
   const rejected = Math.floor(num(fd.get('rejected_qty')));
   const minutes = Math.floor(num(fd.get('minutes')));
 
-  if (!WORK_STAGES.includes(stage)) return { error: 'Choose the stage you worked on.' };
+  if (!PRODUCTION_WORK_STAGES.includes(stage)) return { error: 'Work entries are only available for production work stages.' };
   if (completed < 0 || rejected < 0 || minutes < 0) return { error: 'Quantities and time cannot be negative.' };
   if (!completed && !rejected && !minutes) return { error: 'Enter a completed quantity, rejected quantity or time before saving.' };
 
   const saveTimeout = AbortSignal.timeout(PRODUCTION_ACTION_TIMEOUT_MS);
   try {
     const supabase = await raceTimeout(createClient(), saveTimeout);
+    const { data: jobOrder, error: jobOrderError } = await raceTimeout(
+      supabase.from('job_orders').select('stage').eq('id', id).abortSignal(saveTimeout).maybeSingle(),
+      saveTimeout,
+    );
+    if (jobOrderError) {
+      return { error: requestError(jobOrderError, saveTimeout, 'The save timed out. Refresh the Job Order and try again.', 'Could not verify the current production stage.') };
+    }
+    if (!jobOrder) return { error: 'Job Order not found.' };
+    if (jobOrder.stage !== stage) return { error: 'The Job Order stage changed. Refresh the page before adding a work entry.' };
+
     const { error } = await raceTimeout(
       supabase.from('production_logs').insert({
         job_order_id: id,

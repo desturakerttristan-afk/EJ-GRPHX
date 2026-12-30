@@ -5,6 +5,7 @@ import CreateJobOrderForm from './CreateJobOrderForm';
 import ProductLinesEditor from './ProductLinesEditor';
 import { METHODS, MAX_PRODUCT_CATEGORIES, SELL_ROLES } from '@/lib/format';
 import StaffAssignmentFields from '../StaffAssignmentFields';
+import CustomerPicker from './CustomerPicker';
 
 export default async function NewJobOrder({ searchParams }: { searchParams: Promise<{ error?: string; customer?: string }> }) {
   const profile = await getProfile();
@@ -14,6 +15,7 @@ export default async function NewJobOrder({ searchParams }: { searchParams: Prom
   const [
     { data: customers, error: customersError },
     { data: productCategories, error: productCategoriesError },
+    { data: staff, error: staffError },
   ] = await Promise.all([
     supabase
       .from('customers')
@@ -27,7 +29,13 @@ export default async function NewJobOrder({ searchParams }: { searchParams: Prom
       .eq('active', true)
       .order('name')
       .limit(MAX_PRODUCT_CATEGORIES),
+    supabase
+      .from('profiles')
+      .select('id, full_name')
+      .eq('branch_id', profile.branch_id)
+      .order('full_name'),
   ]);
+  if (staffError) throw new Error(`Could not load staff accounts: ${staffError.message}`);
   if (productCategoriesError) {
     throw new Error(`Could not load product categories. Confirm supabase/phase26.sql has been applied: ${productCategoriesError.message}`);
   }
@@ -43,18 +51,14 @@ export default async function NewJobOrder({ searchParams }: { searchParams: Prom
 
         <div className="card">
           <h2>Customer and dates</h2>
-          <div className="form-grid">
+          <div className="form-grid customer-dates-grid">
             <div className="span-all">
               <label>Customer * (search and pick from the list)</label>
-              <input name="customer" list="customers" required defaultValue={preset ? `${preset.customer_no} | ${preset.name}` : ''} placeholder="Type a name or customer ID" />
-              <datalist id="customers">
-                {(customers || []).map((c) => (
-                  <option key={c.customer_no} value={`${c.customer_no} | ${c.name}`}>{c.organization || ''}</option>
-                ))}
-              </datalist>
+              <CustomerPicker customers={customers || []} initialCustomer={preset || undefined} />
             </div>
             <div><label>Order date</label><input type="date" name="order_date" defaultValue={today} /></div>
             <div><label>Production deadline</label><input type="date" name="deadline" /></div>
+            <div><label>Team/Organization name</label><input name="organization_name" maxLength={200} defaultValue={preset?.organization || ''} /></div>
           </div>
         </div>
 
@@ -80,7 +84,7 @@ export default async function NewJobOrder({ searchParams }: { searchParams: Prom
         <div className="card">
           <h2>Production</h2>
           <div className="form-grid">
-            <StaffAssignmentFields />
+            <StaffAssignmentFields staffOptions={staff || []} />
             <div className="span-all"><label>Production notes</label><textarea name="production_notes" /></div>
           </div>
         </div>

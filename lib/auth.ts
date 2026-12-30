@@ -6,6 +6,8 @@ export type Profile = {
   id: string;
   full_name: string;
   role: string;
+  position: string | null;
+  departments: string[];
   branch_id: string;
   branches?: { name: string }[] | null;
 };
@@ -22,14 +24,14 @@ export const getStaffContext = cache(async () => {
 
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, full_name, role, branch_id, branches(name)')
+    .select('id, full_name, role, position, departments, branch_id, branches(name)')
     .eq('id', userId)
     .maybeSingle();
   if (error) throw new Error(`Could not load staff profile: ${error.message}`);
 
   return {
     user: { id: userId, email: typeof claims?.email === 'string' ? claims.email : null },
-    profile: data as Profile | null,
+    profile: data ? { ...data, departments: data.departments || [] } as Profile : null,
   };
 });
 

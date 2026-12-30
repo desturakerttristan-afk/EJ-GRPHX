@@ -28,7 +28,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
       <form className="row" method="get">
         <div className="grow"><input name="q" defaultValue={q || ''} placeholder="Search name, ID, organization or number" /></div>
         <button className="btn secondary" type="submit">Search</button>
-        {profile.role !== 'production' && <Link className="btn" href="/customers/new">Add Customer</Link>}
+        {profile.role !== 'production' && <Link className="btn" href="/customers/new">New Customer</Link>}
       </form>
       <div className="card">
         <table>

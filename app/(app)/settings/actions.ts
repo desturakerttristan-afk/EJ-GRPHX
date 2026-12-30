@@ -5,10 +5,9 @@ import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getProfile } from '@/lib/auth';
-import { fail, EXPENSE_CATEGORIES, MAX_PRODUCT_CATEGORIES, PRODUCT_CATEGORY_MAX_LENGTH } from '@/lib/format';
+import { fail, EXPENSE_CATEGORIES, MAX_PRODUCT_CATEGORIES, PRODUCT_CATEGORY_MAX_LENGTH, roleForDepartments, STAFF_DEPARTMENTS } from '@/lib/format';
 
 const str = (v: FormDataEntryValue | null) => String(v ?? '').trim();
-const STAFF_ROLES = ['owner', 'manager', 'cashier', 'designer', 'production', 'inventory'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_MATERIAL_PRICE = 9999999999.99;
 const MAX_RECIPE_QUANTITY = 99999999.9999;
@@ -83,6 +82,56 @@ export async function saveProductionMaterialPrice(fd: FormData) {
   revalidatePath('/settings');
   revalidatePath('/inventory');
   redirect(`/settings?ok=${encodeURIComponent('Material price saved. It applies to new Job Orders only.')}`);
+}
+
+export async function editProductionMaterial(fd: FormData) {
+  const profile = await requireOwner();
+  const id = str(fd.get('id'));
+  const name = str(fd.get('name'));
+  const unit = str(fd.get('unit'));
+  if (!UUID.test(id)) fail('/settings', 'Choose a valid inventory material.');
+  if (!name || name.length > 100) fail('/settings', 'Enter a material name (100 characters or fewer).');
+  if (!unit || unit.length > 30) fail('/settings', 'Enter a unit (30 characters or fewer).');
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('inventory_items')
+    .update({ name, unit })
+    .eq('id', id)
+    .eq('branch_id', profile.branch_id)
+    .eq('active', true)
+    .select('id')
+    .maybeSingle();
+  if (error) fail('/settings', error.code === '23505' ? 'Another material already has this name.' : `Could not edit the material: ${error.message}`);
+  if (!data) fail('/settings', 'The active material was not found in your branch.');
+
+  revalidatePath('/settings');
+  revalidatePath('/inventory');
+  revalidatePath('/production');
+  redirect(`/settings?ok=${encodeURIComponent('Production material updated.')}`);
+}
+
+export async function deleteProductionMaterial(fd: FormData) {
+  const profile = await requireOwner();
+  const id = str(fd.get('id'));
+  if (!UUID.test(id)) fail('/settings', 'Choose a valid inventory material.');
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from('inventory_items')
+    .update({ active: false })
+    .eq('id', id)
+    .eq('branch_id', profile.branch_id)
+    .eq('active', true)
+    .select('id')
+    .maybeSingle();
+  if (error) fail('/settings', `Could not delete the material: ${error.message}`);
+  if (!data) fail('/settings', 'The active material was not found in your branch.');
+
+  revalidatePath('/settings');
+  revalidatePath('/inventory');
+  revalidatePath('/production');
+  redirect(`/settings?ok=${encodeURIComponent('Material removed from active production materials. Existing history and recipes are preserved.')}`);
 }
 
 export async function addProductionRecipe(fd: FormData) {
@@ -281,7 +330,7 @@ async function getStaffProfile(id: string) {
   const supabase = await createClient();
   const { data: staff, error } = await supabase
     .from('profiles')
-    .select('id, full_name, role, branch_id')
+    .select('id, full_name, role, position, departments, branch_id')
     .eq('id', id)
     .maybeSingle();
   if (error) fail('/staff', error.message);
@@ -335,6 +384,63 @@ export async function addBranch(fd: FormData) {
   redirect(`${back}?ok=${encodeURIComponent('Branch added.')}`);
 }
 
+export async function updateBranch(fd: FormData) {
+  const back = '/settings';
+  const profile = await getProfile();
+  if (profile.role !== 'owner') fail(back, 'Only the admin can update branch details.');
+
+  const id = str(fd.get('branch_id'));
+  const name = str(fd.get('name'));
+  const businessName = str(fd.get('business_name'));
+  const receiptHeading = str(fd.get('receipt_heading'));
+  const address = str(fd.get('address'));
+  const contact = str(fd.get('contact'));
+  const logoEntry = fd.get('receipt_logo');
+  const logo = logoEntry instanceof File && logoEntry.size > 0 ? logoEntry : null;
+
+  if (!UUID.test(id)) fail(back, 'Choose a valid branch.');
+  if (!name || name.length > 120) fail(back, 'Enter a branch name (120 characters or fewer).');
+  if (businessName.length > 160) fail(back, 'Business name must be 160 characters or fewer.');
+  if (receiptHeading.length > 100) fail(back, 'Receipt heading must be 100 characters or fewer.');
+  if (address.length > 250) fail(back, 'Address must be 250 characters or fewer.');
+  if (contact.length > 80) fail(back, 'Contact details must be 80 characters or fewer.');
+  if (logo && (!['image/jpeg', 'image/png', 'image/webp'].includes(logo.type) || logo.size > 5 * 1024 * 1024)) {
+    fail(back, 'Upload a JPG, PNG, or WebP logo up to 5 MB.');
+  }
+
+  const supabase = await createClient();
+  let receiptLogoUrl: string | null = null;
+  let uploadedLogoPath: string | null = null;
+  if (logo) {
+    const extension = logo.type === 'image/png' ? 'png' : logo.type === 'image/webp' ? 'webp' : 'jpg';
+    uploadedLogoPath = `${id}/${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabase.storage.from('branch-branding').upload(uploadedLogoPath, logo, {
+      contentType: logo.type,
+      cacheControl: '3600',
+      upsert: false,
+    });
+    if (uploadError) fail(back, `Could not upload the logo: ${uploadError.message}`);
+    receiptLogoUrl = supabase.storage.from('branch-branding').getPublicUrl(uploadedLogoPath).data.publicUrl;
+  }
+
+  const { error } = await supabase.from('branches').update({
+    name,
+    business_name: businessName,
+    receipt_heading: receiptHeading || 'OFFICIAL PAYMENT RECEIPT',
+    address: address || null,
+    contact: contact || null,
+    ...(receiptLogoUrl ? { receipt_logo_url: receiptLogoUrl } : {}),
+  }).eq('id', id);
+  if (error) {
+    if (uploadedLogoPath) await supabase.storage.from('branch-branding').remove([uploadedLogoPath]);
+    fail(back, `Could not update branch details: ${error.message}`);
+  }
+
+  revalidatePath('/settings');
+  revalidatePath('/receipts/[id]', 'page');
+  redirect(`${back}?ok=${encodeURIComponent('Business and branch receipt details saved.')}`);
+}
+
 export async function createStaffAccount(fd: FormData) {
   const back = '/staff';
   const profile = await getProfile();
@@ -344,15 +450,17 @@ export async function createStaffAccount(fd: FormData) {
   const email = str(fd.get('email')).toLowerCase();
   const password = String(fd.get('password') ?? '');
   const passwordConfirmation = String(fd.get('password_confirmation') ?? '');
-  const selectedRole = str(fd.get('role'));
-  const role = STAFF_ROLES.find((candidate) => candidate === selectedRole);
+  const position = str(fd.get('position'));
+  const departments = [...new Set(fd.getAll('departments').map(String).filter((department) => STAFF_DEPARTMENTS.includes(department as never)))];
+  const role = roleForDepartments(departments);
   const branchId = str(fd.get('branch_id'));
 
   if (!fullName || fullName.length > 100) fail(back, 'Enter a staff name (100 characters or fewer).');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(back, 'Enter a valid email address.');
   if (password.length < 8 || password.length > 72) fail(back, 'Set a password between 8 and 72 characters.');
   if (password !== passwordConfirmation) fail(back, 'The passwords do not match.');
-  if (!role) fail(back, 'Choose a valid staff role.');
+  if (!position || position.length > 100) fail(back, 'Enter a position (100 characters or fewer).');
+  if (!departments.length || !role) fail(back, 'Choose at least one valid department.');
   if (!branchId) fail(back, 'Choose a branch.');
 
   const supabase = await createClient();
@@ -380,6 +488,8 @@ export async function createStaffAccount(fd: FormData) {
   const { error: profileError } = await supabase.from('profiles').insert({
     id: data.user.id,
     full_name: fullName,
+    position,
+    departments,
     role,
     branch_id: branchId,
   });
@@ -404,15 +514,17 @@ export async function updateStaffAccount(fd: FormData) {
 
   const fullName = str(fd.get('full_name'));
   const email = str(fd.get('email')).toLowerCase();
-  const selectedRole = str(fd.get('role'));
-  const role = STAFF_ROLES.find((candidate) => candidate === selectedRole);
+  const position = str(fd.get('position'));
+  const departments = [...new Set(fd.getAll('departments').map(String).filter((department) => STAFF_DEPARTMENTS.includes(department as never)))];
+  const role = roleForDepartments(departments);
   const branchId = str(fd.get('branch_id'));
   const password = String(fd.get('password') ?? '');
   const passwordConfirmation = String(fd.get('password_confirmation') ?? '');
 
   if (!fullName || fullName.length > 100) fail(back, 'Enter a staff name (100 characters or fewer).');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(back, 'Enter a valid login email.');
-  if (!role) fail(back, 'Choose a valid staff role.');
+  if (!position || position.length > 100) fail(back, 'Enter a position (100 characters or fewer).');
+  if (!departments.length || !role) fail(back, 'Choose at least one valid department.');
   if (!branchId) fail(back, 'Choose a branch.');
   if (password && (password.length < 8 || password.length > 72)) fail(back, 'Set a password between 8 and 72 characters.');
   if (password !== passwordConfirmation) fail(back, 'The passwords do not match.');
@@ -436,7 +548,7 @@ export async function updateStaffAccount(fd: FormData) {
 
   const { error: profileUpdateError } = await supabase
     .from('profiles')
-    .update({ full_name: fullName, role, branch_id: branchId })
+    .update({ full_name: fullName, position, departments, role, branch_id: branchId })
     .eq('id', id);
   if (profileUpdateError) fail(back, `Could not update the staff profile: ${profileUpdateError.message}`);
 
@@ -449,7 +561,7 @@ export async function updateStaffAccount(fd: FormData) {
   if (authUpdateError) {
     const { error: rollbackError } = await supabase
       .from('profiles')
-      .update({ full_name: staff.full_name, role: staff.role, branch_id: staff.branch_id })
+      .update({ full_name: staff.full_name, position: staff.position, departments: staff.departments, role: staff.role, branch_id: staff.branch_id })
       .eq('id', id);
     const rollbackMessage = rollbackError ? ` Profile rollback also failed: ${rollbackError.message}` : '';
     fail(back, `Could not update the login account: ${authUpdateError.message}.${rollbackMessage}`);
@@ -486,3 +598,4 @@ export async function setStaffAccountActive(fd: FormData) {
     ? 'Staff account reactivated.'
     : 'Staff account deactivated. Its profile and transaction history were kept.')}`);
 }
+

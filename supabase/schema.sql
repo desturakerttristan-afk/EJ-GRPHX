@@ -25,6 +25,9 @@ create table branches (
   name text not null,
   address text,
   contact text,
+  business_name text not null default '',
+  receipt_heading text not null default 'OFFICIAL PAYMENT RECEIPT',
+  receipt_logo_url text,
   created_at timestamptz not null default now()
 );
 
@@ -32,6 +35,8 @@ create table profiles (
   id uuid primary key references auth.users on delete cascade,
   full_name text not null,
   role user_role not null default 'cashier',
+  position text not null default '',
+  departments text[] not null default '{}',
   branch_id uuid not null references branches(id)
 );
 
@@ -59,6 +64,7 @@ create table customers (
   organization text,
   contact_number text,
   email text,
+  facebook_account text,
   address text,
   category customer_category not null default 'Walk-in Customer',
   registration_date date not null default current_date,
@@ -74,6 +80,7 @@ create table job_orders (
     ('JO-' || to_char(now(), 'YYYY') || '-' || lpad(nextval('jo_seq')::text, 5, '0')),
   order_date date not null default current_date,
   customer_id uuid not null references customers(id),
+  organization_name text,
   branch_id uuid not null default my_branch() references branches(id),
   subtotal numeric(12,2) not null default 0,
   discount numeric(12,2) not null default 0 check (discount >= 0),

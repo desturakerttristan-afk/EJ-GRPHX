@@ -79,6 +79,7 @@ export default async function JobOrderDetail({
         <div className="job-order-heading-actions">
           <div className="job-order-status"><span>Payment</span><span className={`badge ${jo.payment_status}`}>{jo.payment_status}</span></div>
           <div className="job-order-status"><span>Order status</span><span className="badge">{jo.status}</span></div>
+          <Link className="btn secondary" href={`/job-orders/${id}/print`}>Print Job Order</Link>
           {SELL_ROLES.includes(profile.role) && (
           <Link className="btn secondary" href={`/job-orders/${id}/edit`}>Edit</Link>
           )}
@@ -105,6 +106,7 @@ export default async function JobOrderDetail({
           </div>
           <div className="job-order-field"><dt>Order date</dt><dd>{dateFmt(jo.order_date)}</dd></div>
           <div className="job-order-field"><dt>Production deadline</dt><dd>{dateFmt(jo.deadline)}</dd></div>
+          <div className="job-order-field"><dt>Team/Organization name</dt><dd>{jo.organization_name || '—'}</dd></div>
           {!isCashier && (
             <>
               <div className="job-order-field"><dt>Prepared by</dt><dd>{preparedBy?.full_name || '—'}</dd></div>
